@@ -34,7 +34,7 @@ export default function App() {
         <AuthGate>
           <div
             data-testid="app-layout"
-            className="flex h-screen flex-col bg-background overflow-hidden"
+            className="flex h-dvh flex-col bg-background overflow-hidden"
           >
             <main className="flex-1 overflow-y-auto min-h-0">
               <Suspense fallback={<div className="flex items-center justify-center h-full text-muted-foreground">Loading...</div>}>
@@ -55,7 +55,7 @@ function AuthGate({ children }: { children: ReactNode }) {
 
   if (!isLoaded) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-background text-muted-foreground">
+      <div className="flex items-center justify-center min-h-dvh bg-background text-muted-foreground">
         Loading...
       </div>
     )

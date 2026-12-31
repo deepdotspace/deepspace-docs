@@ -1,15 +1,13 @@
 /**
- * Integration Billing Config
+ * Integrations this app may call, and who pays for each.
  *
- * Configure who pays for each integration's API calls.
+ * - 'developer': the app owner pays (the default). Callers still need to sign in.
+ * - 'user': the signed-in caller pays with their own credits.
  *
- * - 'developer': The app owner pays (default). Works for anonymous users.
- * - 'user': The calling user pays. Requires sign-in.
- *
- * Integrations not listed here default to 'developer'.
+ * Only the integrations listed here can be called through /api/integrations;
+ * any other name answers 404. Docs uses none.
  */
 
-export const integrations: Record<string, { billing: 'developer' | 'user' }> = {
-  // openai: { billing: 'developer' },
-  // weather: { billing: 'user' },
-}
+import type { AppIntegrations } from 'deepspace/worker'
+
+export const integrations: AppIntegrations = {}

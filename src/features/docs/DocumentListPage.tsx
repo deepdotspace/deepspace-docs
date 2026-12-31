@@ -793,6 +793,8 @@ type LibrarySearchToolbarRowProps = {
   canModify: boolean
   onOpenTemplates: () => void
   onCreateDoc: () => void
+  /** False for the moment between signing in and the profile arriving. */
+  canCreate: boolean
 }
 
 function LibrarySearchToolbarRow({
@@ -802,6 +804,7 @@ function LibrarySearchToolbarRow({
   canModify,
   onOpenTemplates,
   onCreateDoc,
+  canCreate,
 }: LibrarySearchToolbarRowProps) {
   return (
     <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:gap-3 sm:justify-between">
@@ -829,6 +832,7 @@ function LibrarySearchToolbarRow({
             </button>
             <button
               type="button"
+              disabled={!canCreate}
               onClick={onCreateDoc}
               data-testid="create-doc-btn"
               className="flex h-9 items-center gap-2 rounded-lg bg-el-accent px-4 text-[12px] font-bold text-white shadow-sm transition-opacity hover:opacity-90"
@@ -851,11 +855,11 @@ export default function DocumentListPage() {
   const isOwnScope = true
 
   const { records: documents } = useQuery<DocumentFields>('documents')
-  const { create, put, remove } = useMutations<DocumentFields>('documents')
+  const { createConfirmed, put, remove } = useMutations<DocumentFields>('documents')
 
   const { records: folderRecords } = useQuery<DocFolderFields>('doc_folders')
   const {
-    create: createFolder,
+    createConfirmed: createFolder,
     put: putFolder,
     remove: removeFolder,
   } = useMutations<DocFolderFields>('doc_folders')
@@ -1046,16 +1050,16 @@ export default function DocumentListPage() {
      * the YJS gate would resolve before the secondary share row reached
      * the client and 403 the freshly-created doc.
      */
-    const recordId = await create({
+    const recordId = await createConfirmed({
       title,
       ownerId: user.id,
       collaborators: '[]',
       editors: '[]',
       folderId: folderIdForNew,
-    })
+    }, { waitForReady: true })
     const query = template ? `?template=${encodeURIComponent(template.content)}` : ''
     navigate(docPath(recordId) + query)
-  }, [create, libraryNav, navigate, user])
+  }, [createConfirmed, libraryNav, navigate, user])
 
   const TEMPLATE_CREATE_MIN_MS = 1000
 
@@ -1068,13 +1072,13 @@ export default function DocumentListPage() {
       const folderIdForNew =
         libraryNav.kind === 'folder' ? libraryNav.folderId : ''
       const startedAt = Date.now()
-      const recordId = await create({
+      const recordId = await createConfirmed({
         title: template.name,
         ownerId: user.id,
         collaborators: '[]',
         editors: '[]',
         folderId: folderIdForNew,
-      })
+      }, { waitForReady: true })
       const elapsed = Date.now() - startedAt
       const remaining = Math.max(0, TEMPLATE_CREATE_MIN_MS - elapsed)
       if (remaining > 0) {
@@ -1085,7 +1089,7 @@ export default function DocumentListPage() {
         docPath(recordId) + `?template=${encodeURIComponent(template.content)}`,
       )
     },
-    [create, docPath, libraryNav, navigate, user],
+    [createConfirmed, docPath, libraryNav, navigate, user],
   )
 
   const copyShareLink = useCallback(
@@ -1144,7 +1148,7 @@ export default function DocumentListPage() {
       await createFolder({
         name,
         ownerId: user.id,
-      })
+      }, { waitForReady: true })
     },
     [createFolder, user],
   )
@@ -1560,6 +1564,7 @@ export default function DocumentListPage() {
               includeDocActions
               canModify={canModify}
               onOpenTemplates={() => setShowTemplates(true)}
+              canCreate={Boolean(user) || !isSignedIn}
               onCreateDoc={() => void handleCreate()}
             />
           </div>

@@ -4,7 +4,7 @@
  * Only exposes read-only tools so the assistant can inspect data but never mutate it.
  */
 
-import { tool } from 'ai'
+import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
 import { BUILT_IN_TOOLS } from 'deepspace/worker'
 import type { ToolSchema, CollectionSchema } from 'deepspace/worker'
@@ -62,7 +62,7 @@ export function buildSystemPrompt(appName: string, schemas: CollectionSchema[]):
 // ============================================================================
 
 export function buildReadOnlyTools(executor: ToolExecutor) {
-  const tools: Record<string, unknown> = {}
+  const tools: ToolSet = {}
 
   for (const def of BUILT_IN_TOOLS) {
     if (!READ_ONLY_TOOL_NAMES.includes(def.name)) continue
@@ -90,7 +90,7 @@ function buildZodSchema(def: ToolSchema) {
       case 'string':  s = z.string(); break
       case 'number':  s = z.number(); break
       case 'boolean': s = z.boolean(); break
-      case 'object':  s = z.record(z.unknown()); break
+      case 'object':  s = z.record(z.string(), z.unknown()); break
       case 'array':   s = z.array(z.unknown()); break
       default:        s = z.unknown(); break
     }

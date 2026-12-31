@@ -1,28 +1,33 @@
-import { test, expect } from '@playwright/test'
-import { createTestUsers } from './helpers/auth'
+import { test, expect } from 'deepspace/testing'
+import { callIntegration } from './helpers/api'
 
 async function waitForApp(page: import('@playwright/test').Page) {
   await page.waitForSelector('[data-testid="app-layout"]', { timeout: 15000 })
 }
 
 test.describe('Multi-user collaboration', () => {
-  test('two users are recognized as different users', async ({ browser }) => {
-    const users = await createTestUsers(browser, 2)
+  test('two users are recognized as different users', async ({ users: signIn }) => {
+    const users = await signIn(2)
+    for (const u of users) await u.page.goto('/')
 
-    try {
-      await waitForApp(users[0].page)
-      await waitForApp(users[1].page)
-
-      // Both should show signed-in state with their names
-      await expect(users[0].page.getByTestId('nav-user-name')).toContainText('User 1')
-      await expect(users[1].page.getByTestId('nav-user-name')).toContainText('User 2')
-    } finally {
-      for (const u of users) await u.context.close()
+    // Each page greets its own user.
+    for (const u of users) {
+      await waitForApp(u.page)
+      await expect(u.page.getByText(u.name!.split(' ')[0]).first()).toBeVisible({ timeout: 15000 })
     }
   })
 
-  test('owner can share a private document by email with viewer and editor roles', async ({ browser }) => {
-    const [owner, collaborator, uninvited] = await createTestUsers(browser, 3, 'share')
+  test('integrations the app does not list are refused for signed-in users too', async ({ users }) => {
+    const [user] = await users(1)
+    await user.page.goto('/')
+    await waitForApp(user.page)
+    expect((await callIntegration(user.page, 'fal/run-model')).status).toBe(404)
+  })
+
+  test('owner can share a private document by email with viewer and editor roles', async ({ browser, users }) => {
+    test.setTimeout(120_000)
+    const [owner, collaborator, uninvited] = await users(3)
+    for (const u of [owner, collaborator, uninvited]) await u.page.goto('/')
     const signedOutContext = await browser.newContext()
     const signedOutPage = await signedOutContext.newPage()
 
@@ -39,7 +44,7 @@ test.describe('Multi-user collaboration', () => {
       await owner.page.getByTestId('doc-title-input').press('Enter')
       await expect(owner.page.getByTestId('doc-title')).toHaveText('Shared Access Doc')
 
-      const ownerEditor = owner.page.getByTestId('editor-content')
+      const ownerEditor = owner.page.getByTestId('editor-content').locator('.ProseMirror')
       await expect(ownerEditor).toBeEditable({ timeout: 15000 })
       const sentinel = `viewer-access-${Date.now()}`
       await ownerEditor.fill(sentinel)
@@ -59,7 +64,7 @@ test.describe('Multi-user collaboration', () => {
       await expect(signedOutPage.getByTestId('document-sign-in-continue')).toBeVisible({
         timeout: 15000,
       })
-      await expect(signedOutPage.getByTestId('editor-content')).toHaveCount(0)
+      await expect(signedOutPage.getByTestId('editor-content').locator('.ProseMirror')).toHaveCount(0)
 
       await owner.page.getByTestId('share-doc-btn').click()
       const dialog = owner.page.getByRole('dialog', { name: 'Share document' })
@@ -73,9 +78,9 @@ test.describe('Multi-user collaboration', () => {
       await expect(dialog.getByText(collaborator.email)).toBeVisible({ timeout: 10000 })
 
       await collaborator.page.goto(docUrl, { waitUntil: 'domcontentloaded' })
-      const viewerEditor = collaborator.page.getByTestId('editor-content')
+      const viewerEditor = collaborator.page.getByTestId('editor-content').locator('.ProseMirror')
       await expect(viewerEditor).toBeVisible({ timeout: 15000 })
-      await expect(viewerEditor).not.toBeEditable({ timeout: 15000 })
+      await expect(viewerEditor).toHaveAttribute('contenteditable', 'false', { timeout: 15000 })
       await expect(viewerEditor).toContainText(sentinel, { timeout: 15000 })
       await expect(collaborator.page.getByText('You have view-only access')).toBeVisible({
         timeout: 10000,
@@ -90,8 +95,8 @@ test.describe('Multi-user collaboration', () => {
       await expect(collaborator.page.getByText('View only')).toBeVisible()
       await collaborator.page.getByTestId(`shared-doc-card-${docId}`).click()
       await expect(collaborator.page).toHaveURL(new RegExp(`/doc/${docId}`))
-      await expect(collaborator.page.getByTestId('editor-content')).toBeVisible({ timeout: 15000 })
-      await expect(collaborator.page.getByTestId('editor-content')).not.toBeEditable({
+      await expect(collaborator.page.getByTestId('editor-content').locator('.ProseMirror')).toBeVisible({ timeout: 15000 })
+      await expect(collaborator.page.getByTestId('editor-content').locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false', {
         timeout: 15000,
       })
 
@@ -100,7 +105,7 @@ test.describe('Multi-user collaboration', () => {
       await dialog.getByTestId(/^share-role-/).nth(1).click()
       await owner.page.getByRole('menuitemradio', { name: 'Editor' }).click()
       await collaborator.page.goto(docUrl, { waitUntil: 'domcontentloaded' })
-      const promotedEditor = collaborator.page.getByTestId('editor-content')
+      const promotedEditor = collaborator.page.getByTestId('editor-content').locator('.ProseMirror')
       await expect(promotedEditor).toBeEditable({ timeout: 15000 })
       const promotedSentinel = `editor-access-${Date.now()}`
       await promotedEditor.fill(promotedSentinel)
@@ -112,9 +117,6 @@ test.describe('Multi-user collaboration', () => {
         collaborator.page.getByText('This document is private'),
       ).toBeVisible({ timeout: 15000 })
     } finally {
-      await owner.context.close()
-      await collaborator.context.close()
-      await uninvited.context.close()
       await signedOutContext.close()
     }
   })
